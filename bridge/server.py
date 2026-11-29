@@ -26,10 +26,12 @@ import os
 import platform
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import threading
 import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
@@ -584,7 +586,51 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json(200, result)
 
 
+def _port_has_listener(port: int) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.4):
+            return True
+    except OSError:
+        return False
+
+
+def _bridge_running_at(port: int):
+    if not _port_has_listener(port):
+        return None
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/api/health" % port, timeout=1.2) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+    except Exception:
+        return None
+    if isinstance(data, dict) and data.get("ok") is True and data.get("bridge") == "aether":
+        return data
+    return None
+
+
+def choose_port(preferred: int):
+    """Scan preferred..preferred+20; return (port, reused, moved_from)."""
+    last = min(preferred + 20, 65535)
+    for candidate in range(preferred, last + 1):
+        if _bridge_running_at(candidate) is not None:
+            return candidate, True, None
+        if not _port_has_listener(candidate):
+            return candidate, False, preferred if candidate != preferred else None
+    return preferred, False, None
+
+
 def main():
+    global PORT
+    if HOST in ("127.0.0.1", "localhost"):
+        chosen, reused, moved_from = choose_port(PORT)
+        if reused:
+            print("")
+            print("  AETHER 桥接已在 http://127.0.0.1:%d 运行，直接打开该地址即可。" % chosen)
+            print("  未启动第二个实例；如需重启请先停止已有桥接。")
+            print("")
+            return
+        if moved_from is not None:
+            print("  端口 %d 已被其它程序占用，已自动改用 %d。" % (moved_from, chosen))
+        PORT = chosen
     installed = installed_distros()
     print("")
     print("  █ AETHER OS · LOCAL BRIDGE " + VERSION)

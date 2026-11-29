@@ -215,7 +215,7 @@ AETHER OS 的做法是：
    - Service Worker 缓存应用壳；离线可用，API 与跨域请求不拦截。
 
 2. **桥接层（可选）**
-   - `bridge/server.py`：Python 标准库实现，默认监听 `127.0.0.1:8787`。
+   - `bridge/server.py`：Python 标准库实现，默认监听 `127.0.0.1:8787`；若该端口被占用会自动顺延（最多 8788–8807），启动输出里打印实际地址。
    - 同一个进程既提供静态界面，也提供受保护的 `/api/exec`、`/api/studio`、`/api/files/*`、`/api/gallery/*`。
    - 仅接受带 `x-aether-token` 的请求；令牌首次启动随机生成，保存在 `bridge/.aether_token`（权限 600，已 gitignore）。
 
@@ -427,9 +427,9 @@ python3 -m http.server 8787
 python3 bridge/server.py
 ```
 
-- 默认地址：`127.0.0.1:8787`。
+- 默认地址：`127.0.0.1:8787`。若 8787 已被其它程序占用，桥接会先探测 8788–8807，自动改用第一个空闲端口，并在启动输出打印实际地址；`Start-AETHER-OS.bat` 也会探测 8787–8807 并直接打开实际端口。
 - 停止：在运行窗口按 `Ctrl+C`。
-- 更换端口：设置环境变量 `AETHER_PORT=9000` 后启动。
+- 更换起始端口：设置环境变量 `AETHER_PORT=9000` 后启动（被占用时仍会继续顺延）。
 - 允许局域网访问（默认关闭，风险自负）：`AETHER_ALLOW_LAN=1 python3 bridge/server.py`。启用后同一 Wi-Fi 下的设备可以访问，务必配合防火墙与可信网络，不要暴露到公网。
 
 ### 8.2 令牌
@@ -818,7 +818,7 @@ Pyodide 首次运行需要从 CDN 下载十几 MB 运行时。网络受限时会
 iOS Safari 不提供 `Network Information API`，无法读取真实蜂窝代际。Android Chrome 支持时显示 4G / 5G。AETHER OS 不会伪造。
 
 ### Q8：真 Linux 连接失败怎么办？
-1）确认 Termux / iSH 中的 `python3 bridge/server.py` 仍在运行；2）确认地址是 `http://127.0.0.1:8787`；3）确认令牌从启动输出或 `bridge/.aether_token` 复制完整；4）确认已安装至少一个发行版（设置面板会探测）；5）iOS 检查 iSH 是否被后台挂起。
+1）确认 Termux / iSH 中的 `python3 bridge/server.py` 仍在运行；2）确认地址与启动输出一致（默认 `http://127.0.0.1:8787`，端口被占用时会自动顺延）；3）确认令牌从启动输出或 `bridge/.aether_token` 复制完整；4）确认已安装至少一个发行版（设置面板会探测）；5）iOS 检查 iSH 是否被后台挂起。
 
 ### Q9：为什么网页里的浏览器打不开某些网站？
 目标站点通过 `X-Frame-Options` / CSP 禁止被嵌入，这是浏览器安全策略，不是本项目可以绕过的。可点右上角用系统浏览器打开。
